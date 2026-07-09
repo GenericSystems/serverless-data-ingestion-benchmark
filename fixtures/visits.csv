@@ -1,0 +1,4 @@
+visit_id,patient_id,visit_day
+V001,P001,0
+V002,P001,30
+V003,P002,0
