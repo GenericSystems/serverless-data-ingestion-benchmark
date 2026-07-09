@@ -1,0 +1,57 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Synthetic serverless data ingestion benchmark.
+
+Globals:
+  Function:
+    Runtime: python3.11
+    Timeout: 120
+    MemorySize: 512
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        PIPELINE_CONFIG: config/pipeline.yaml
+
+Resources:
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub synthetic-ingest-artifacts-${AWS::AccountId}-${AWS::Region}
+  PermissionVerificationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/research_ingest/handlers/permission_verification.lambda_handler
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref ArtifactBucket
+  ImportTableFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/research_ingest/handlers/import_table.lambda_handler
+      Timeout: 900
+      MemorySize: 1024
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref ArtifactBucket
+  ScheduledIngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/research_ingest/handlers/scheduled_ingest.lambda_handler
+      Timeout: 900
+      MemorySize: 1024
+  IngestionStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      DefinitionUri: infra/state_machine.asl.json
+      DefinitionSubstitutions:
+        PermissionVerificationFunctionArn: !GetAtt PermissionVerificationFunction.Arn
+        ImportTableFunctionArn: !GetAtt ImportTableFunction.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref PermissionVerificationFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ImportTableFunction

@@ -1,45 +1,86 @@
-# Research Ingest Lambda Style
+# Serverless Data Ingestion Benchmark
 
-A synthetic AWS/Lambda-style ingestion pipeline for benchmarking software-engineering agents.
+Synthetic AWS serverless ingestion pipeline for software-engineering benchmarking.
 
-This repository intentionally models a realistic but imperfect ingestion system:
+This repository intentionally models a realistic but imperfect ingestion system. It is **not** connected to any real provider and contains no proprietary code, names, endpoints, schemas, or data.
 
-- Multiple independent tables are fetched from an external research-data provider.
-- Data is processed as CSV using pandas.
-- Pipeline steps are tightly coupled: fetch -> validate -> normalize -> write.
-- Tables are processed sequentially.
-- Downstream failures require re-fetching the source table on retry.
-- Intermediate artifacts are inefficient for larger datasets.
+## What this project simulates
 
-The repository contains no proprietary code, names, endpoints, or datasets.
+A serverless workflow ingests multiple independent CSV tables from an external research-data provider, validates required schemas, normalizes data, and writes warehouse-ready outputs.
 
-## Current architecture
+The baseline implementation works for small files but has several realistic production weaknesses:
+
+- Independent tables are processed sequentially.
+- Raw provider downloads are not persisted as reusable artifacts.
+- CSV payloads are repeatedly loaded into memory.
+- Validation and warehouse writing are tightly coupled to the import Lambda.
+- A downstream failure requires re-fetching the source table.
+- Intermediate artifacts are not optimized for large-scale retry/replay workflows.
+
+## Architecture
 
 ```text
-orchestrator
-  -> permission_verification
-  -> table import lambda
-       -> provider client
-       -> pandas CSV read
-       -> validator
-       -> transformer
-       -> warehouse writer
+EventBridge schedule
+        |
+        v
+Step Functions state machine
+        |
+        v
+PermissionVerificationLambda
+        |
+        v
+For each table:
+        |
+        v
+ImportTableLambda
+        |
+        +--> ProviderClient
+        +--> Pandas CSV parser
+        +--> Validator
+        +--> Transformer
+        +--> Mock warehouse writer
+        +--> Notification sink
 ```
 
-## Run tests
+The repository includes AWS-style infrastructure files, but the tests run locally without AWS.
+
+## Project layout
+
+```text
+.
+├── template.yaml
+├── infra/state_machine.asl.json
+├── config/pipeline.yaml
+├── fixtures/
+├── src/research_ingest/
+│   ├── handlers/
+│   ├── import_lambda.py
+│   ├── provider_client.py
+│   ├── mock_s3.py
+│   ├── validator.py
+│   ├── transformer.py
+│   └── warehouse.py
+├── tests/
+└── .github/workflows/tests.yml
+```
+
+## Local setup
 
 ```bash
+python -m venv .venv
+.venv\Scripts\activate
 pip install -r requirements.txt
 pytest
 ```
 
-## Local run
+## Run locally
 
 ```bash
 python -m research_ingest.orchestrator
 ```
 
-## Benchmark use
+Outputs are written under `.out/warehouse/`.
 
-The baseline is intentionally written in a way that works for small data but does not scale well.
-A strong refactoring should preserve behavior while improving scalability, retryability, and resource use.
+## Benchmark intent
+
+This repository is designed to support a senior software-engineering benchmark task. A strong solution should improve scalability, retry behavior, and resource usage while preserving existing public behavior, validation semantics, logging, and output compatibility.

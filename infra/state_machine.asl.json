@@ -1,0 +1,25 @@
+{
+  "Comment": "Synthetic benchmark state machine for serverless table ingestion.",
+  "StartAt": "VerifyPermissions",
+  "States": {
+    "VerifyPermissions": {"Type": "Task", "Resource": "${PermissionVerificationFunctionArn}", "Next": "ImportTablesSequentially"},
+    "ImportTablesSequentially": {
+      "Type": "Map",
+      "ItemsPath": "$.tables",
+      "MaxConcurrency": 1,
+      "Parameters": {"request_id.$": "$.request_id", "dataset_version.$": "$.dataset_version", "table_name.$": "$$.Map.Item.Value"},
+      "Iterator": {
+        "StartAt": "ImportOneTable",
+        "States": {
+          "ImportOneTable": {
+            "Type": "Task",
+            "Resource": "${ImportTableFunctionArn}",
+            "End": true,
+            "Retry": [{"ErrorEquals": ["States.ALL"], "IntervalSeconds": 3, "MaxAttempts": 2, "BackoffRate": 2.0}]
+          }
+        }
+      },
+      "End": true
+    }
+  }
+}
